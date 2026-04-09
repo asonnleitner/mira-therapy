@@ -11,6 +11,12 @@ const RE_STRIP_ITALIC = /_([^_]*)_/g
 const RE_STRIP_STRIKETHROUGH = /~([^~]*)~/g
 const RE_UNESCAPE = /\\([_*[\]()~`>#+\-=|{}.!\\])/g
 
+// Matches horizontal rules (---, ***, ___) on their own line.
+// The `convert` function turns these into `***` which is invalid
+// MarkdownV2 (unclosed bold-italic marker), causing Telegram to
+// reject the entire message.
+const RE_HORIZONTAL_RULE = /^[ \t]*([-*_])\1{2,}[ \t]*$/gm
+
 /**
  * Convert standard Markdown to Telegram MarkdownV2 format.
  *
@@ -18,7 +24,10 @@ const RE_UNESCAPE = /\\([_*[\]()~`>#+\-=|{}.!\\])/g
  * nested formatting, special character escaping, and edge cases.
  */
 export function sanitizeMarkdownV2(text: string): string {
-  return convert(text, 'escape').trimEnd()
+  // Remove horizontal rules before conversion — Telegram has no
+  // native equivalent and `***` breaks MarkdownV2 parsing.
+  const cleaned = text.replace(RE_HORIZONTAL_RULE, '')
+  return convert(cleaned, 'escape').trimEnd()
 }
 
 /**
