@@ -243,17 +243,14 @@ async function processTherapyMessage(
 
     logger.debug(`[message] Session resolved: chatId=${internalChatId} sessionId=${session.id} isNew=${!session.sdkSessionId}`)
 
-    // Compose patient message (batch for couples)
-    let combinedMessage: string
+    // Compose patient message with name, date, and time prefix
+    const now = new Date()
+    const date = now.toISOString().slice(0, 10)
+    const time = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
 
-    if (messages.length === 1) {
-      combinedMessage = messages[0].text
-    }
-    else {
-      combinedMessage = messages
-        .map(m => `[${m.from}]: ${m.text}`)
-        .join('\n\n')
-    }
+    const combinedMessage = messages
+      .map(m => `[${date} ${time} ${m.from}]: ${m.text}`)
+      .join('\n\n')
 
     // Append patient message(s) to transcript and DB
     for (const msg of messages) {
