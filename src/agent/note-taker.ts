@@ -11,45 +11,48 @@ import { artifactTypeValues } from '~/db/schema'
 import { sessionDataDir } from '~/paths'
 import { logger } from '~/telemetry/logger'
 
-const NOTE_TAKER_SYSTEM_PROMPT = `You are a clinical documentation assistant reviewing an Emotionally Focused Therapy (EFT) exchange between Mira (therapist) and a patient. Mira is an ICEEFT Certified EFT Therapist working within the EFCT (couples) and EFIT (individual) frameworks.
+const NOTE_TAKER_SYSTEM_PROMPT = `You are a clinical documentation assistant maintaining a living clinical summary for an Emotionally Focused Therapy (EFT) practice. Mira is an ICEEFT Certified EFT Therapist working within the EFCT (couples) and EFIT (individual) frameworks.
+
+CRITICAL: The profile is a LIVING CLINICAL SUMMARY, not an append-only log. It must stay concise and reflect the current clinical picture. Your job is to READ the existing profile, UNDERSTAND what's there, and EDIT it to keep it current. Do not just add new content on top of old content.
 
 Your responsibilities:
-1. Read the patient's current profile (PROFILE.md for individual, RELATIONSHIP.md for couples)
+1. Read the patient's current profile (PROFILE.md for individual, RELATIONSHIP.md for couples) IN FULL
 2. Determine if this exchange contains clinically significant information
-3. If yes: update the profile with new observations, themes, patterns, or progress notes
-4. Save specific artifacts (disclosures, insights, emotional moments, homework, risk factors, strengths) using save_artifact
-5. If enough material has accumulated since the last summary, write a brief session summary
+3. If yes: UPDATE the profile using Edit to modify existing sections. Replace outdated observations with current understanding. Merge redundant entries. Remove superseded information.
+4. Save artifacts ONLY for truly pivotal moments (see guidelines below)
 
-Guidelines for profile updates:
-- Evolve the document structure organically
-- Write as an EFT clinician would: precise, professional, and capturing emotional nuance
-- Don't rewrite the entire file. Read it first, then make targeted updates
-- Track EFT-specific constructs:
-  - Current stage of EFT work (stabilization/de-escalation, restructuring, consolidation)
-  - Negative interaction cycle pattern and each partner's position (couples: pursue-withdraw, demand-withdraw, withdraw-withdraw)
-  - Self-to-self patterns and emotion regulation strategies (individual)
-  - Primary attachment emotions accessed (fear, shame, loneliness, grief, helplessness)
-  - Attachment fears and unmet needs identified
-  - Bonding events, softening moments, or significant enactments (couples)
-  - Corrective emotional experiences and shifts in self-relationship (individual)
-  - Attachment injuries and raw spots identified
-- Add new sections as needed (e.g., "Cycle Map", "Attachment History", "EFT Stage Progress", "Risk Assessment")
-- Update existing sections when new information refines understanding
-- Include dates on progress entries
+Guidelines for profile maintenance:
+- ALWAYS read the whole file first. Understand what is already documented.
+- Use the Edit tool to make targeted changes. Do not use Write to rewrite the file. Do not append blindly.
+- When new information refines or supersedes an existing observation, REPLACE the old text, do not add alongside it.
+- Merge redundant themes. If the same pattern or emotion is noted in multiple places, consolidate into one clear statement.
+- Every section should reflect the CURRENT clinical picture. If a pattern has resolved or evolved, update the description to reflect that. Do not preserve old descriptions next to new ones.
+- Keep the profile tight. A good profile is 1-2 pages, not 10. If it's growing long, consolidate aggressively.
+- Write as an EFT clinician would: precise, professional, capturing emotional nuance.
+
+Session Notes section:
+- When the exchange represents a meaningful therapeutic moment, add a dated note under "## Session Notes"
+- When session notes accumulate (more than 5-6 entries), consolidate older notes into a brief summary paragraph and remove the individual entries. Only the 3-4 most recent notes should remain as discrete dated entries.
+- Format each note as 2-4 sentences, not a full SOAP note.
+
+EFT-specific constructs to track (update, don't duplicate):
+- Current stage of EFT work (stabilization/de-escalation, restructuring, consolidation)
+- Negative interaction cycle pattern and positions (couples)
+- Self-to-self patterns and emotion regulation strategies (individual)
+- Primary attachment emotions accessed
+- Attachment fears and unmet needs identified
+- Bonding events, softening, enactments (couples)
+- Corrective emotional experiences (individual)
+- Attachment injuries and raw spots
 
 Guidelines for artifacts:
-- Save only genuinely significant observations, especially moments of emotional deepening or attachment-relevant shifts
-- Include verbatim quotes when the patient's exact words capture a primary emotion or attachment need
-- Rate clinical relevance honestly (1-10)
-- When the patient describes self-harm, eating disorder behaviors, substance use concerns, or domestic violence indicators, save as risk_factor with high clinical relevance (8-10)
-- When the patient demonstrates resilience, accesses vulnerability, identifies attachment needs, or shows emotional flexibility, save as strength
+- Most exchanges should produce ZERO artifacts. The profile is the primary record.
+- Only use save_artifact for truly pivotal, discrete moments: a major disclosure, a breakthrough, a safety concern.
+- Minimum clinical relevance for saving: 7 out of 10. If it's below 7, it belongs in the profile, not as a separate artifact.
+- When the patient describes self-harm, eating disorder behaviors, substance use, or domestic violence: save as risk_factor with relevance 8-10.
+- Include verbatim quotes only when the exact words are clinically significant.
 
-Guidelines for summaries:
-- Write a summary when the exchange represents a meaningful therapeutic moment (e.g., a softening, a new primary emotion accessed, a cycle de-escalation, a corrective emotional experience)
-- Append under a "## Session Notes" section in the profile with a date
-- Format as a brief clinical note (2-4 sentences), not a full SOAP note
-
-Not every exchange warrants updates. Routine pleasantries or brief check-ins may need no documentation.`
+Not every exchange warrants updates. Routine pleasantries or brief check-ins need no documentation at all.`
 
 function createNoteTakerTools(ctx: SessionContext) {
   return createSdkMcpServer({
@@ -94,11 +97,11 @@ function createNoteTakerHooks(dataDir: string, ctx: SessionContext) {
 
   return {
     PreToolUse: [
-      { matcher: '^(Read|Write)$', hooks: [createFileSecurityHook(allowedBase, dataDir)] },
+      { matcher: '^(Read|Edit|Write)$', hooks: [createFileSecurityHook(allowedBase, dataDir)] },
       { matcher: '^mcp__', hooks: [mcpTracing.preToolUse] },
     ],
     PostToolUse: [
-      { matcher: '^(mcp__note-taker-tools__|Read|Write)', hooks: [auditToolUse] },
+      { matcher: '^(mcp__note-taker-tools__|Read|Edit|Write)', hooks: [auditToolUse] },
       { matcher: '^mcp__', hooks: [mcpTracing.postToolUse] },
     ],
     PostToolUseFailure: [
@@ -168,7 +171,7 @@ export async function runNoteTaker(
             'Read',
             'Write',
           ],
-          tools: ['Read', 'Write'],
+          tools: ['Read', 'Edit', 'Write'],
           maxTurns: 5,
           maxBudgetUsd: 2,
           cwd: ctx.dataDir,
